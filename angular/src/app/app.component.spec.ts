@@ -1,4 +1,5 @@
-import { TestBed, async } from '@angular/core/testing';
+import { provideExperimentalZonelessChangeDetection } from '@angular/core';
+import { ComponentFixtureAutoDetect, TestBed } from '@angular/core/testing';
 import { AppComponent } from './app.component';
 import { LayoutStoreService } from '../shared/layout/layout-store.service';
 import { AppSessionService } from '../shared/session/app-session.service';
@@ -31,8 +32,8 @@ import { SidebarUserPanelComponent } from './layout/sidebar-user-panel.component
 import { SidebarMenuComponent } from './layout/sidebar-menu.component';
 
 describe('AppComponent', () => {
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [
                 BrowserAnimationsModule,
                 CommonModule,
@@ -63,6 +64,8 @@ describe('AppComponent', () => {
                 SidebarMenuComponent,
             ],
             providers: [
+                provideExperimentalZonelessChangeDetection(),
+                { provide: ComponentFixtureAutoDetect, useValue: false },
                 LayoutStoreService,
                 {
                     provide: AppSessionService,
@@ -81,13 +84,12 @@ describe('AppComponent', () => {
                     },
                 },
             ],
-        });
-        TestBed.compileComponents();
+        }).compileComponents();
     });
 
-    it('should create the app', async(() => {
+    it('should create the app', () => {
         const fixture = TestBed.createComponent(AppComponent);
         const app = fixture.debugElement.componentInstance;
         expect(app).toBeTruthy();
-    }));
+    });
 });

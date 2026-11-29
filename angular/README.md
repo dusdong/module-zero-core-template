@@ -16,7 +16,14 @@ Run `ng build` to build the project. The build artifacts will be stored in the `
 
 ## Running unit tests
 
-Run `ng test` to execute the unit tests via [Karma](https://karma-runner.github.io).
+在 `angular/` 目录使用 Node.js `22.22.0` 和 Yarn Classic `1.22.22` 冻结安装依赖。将 `CHROME_BIN` 指向本机 Chrome 可执行文件，macOS ARM64 上已用 Chrome for Testing `158.0.8127.88` 验证。
+
+```sh
+yarn --no-default-rc install --frozen-lockfile --non-interactive
+CHROME_BIN="/path/to/chrome" yarn --no-default-rc test --watch=false --browsers=ChromeHeadless
+```
+
+Karma 日志中的 `JASMINE_SPEC` 记录每个用例的全名与状态，`KARMA_RUN` 记录同次运行的汇总。创建用户页脚回归使用受控的异步服务响应，可以单独运行组件测试，无需启动 Web.Host 或 SQL Server。
 
 ## Running end-to-end tests
 
