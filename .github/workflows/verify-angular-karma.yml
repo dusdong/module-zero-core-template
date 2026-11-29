@@ -1,0 +1,149 @@
+name: Angular Karma
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'angular/**'
+      - '.github/workflows/verify-angular-karma.yml'
+      - '.github/scripts/verify-angular-karma*.cjs'
+  pull_request:
+    branches: [master]
+    paths:
+      - 'angular/**'
+      - '.github/workflows/verify-angular-karma.yml'
+      - '.github/scripts/verify-angular-karma*.cjs'
+
+permissions:
+  contents: read
+
+jobs:
+  angular-karma:
+    name: 公开锁 ChromeHeadless 完整套件
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      NO_COLOR: '1'
+      FORCE_COLOR: '0'
+      YARN_IGNORE_PATH: '1'
+    steps:
+      - name: 检出事件 SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: 核对受测提交和运行器
+        shell: bash
+        env:
+          PUSH_AFTER: ${{ github.event.after }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          actual_sha=$(git rev-parse HEAD)
+          printf 'event=%s ref=%s event_sha=%s checkout_sha=%s\n' \
+            "$GITHUB_EVENT_NAME" "$GITHUB_REF" "$GITHUB_SHA" "$actual_sha"
+          if [[ "$actual_sha" != "$GITHUB_SHA" ]]; then
+            printf '检出提交与事件 SHA 不一致\n' >&2
+            exit 1
+          fi
+          case "$GITHUB_EVENT_NAME" in
+            push)
+              printf 'push_after=%s\n' "$PUSH_AFTER"
+              if [[ "$GITHUB_REF" != 'refs/heads/master' || "$actual_sha" != "$PUSH_AFTER" ]]; then
+                printf '推送分支或提交与检出版本不一致\n' >&2
+                exit 1
+              fi
+              ;;
+            pull_request)
+              printf 'pr_number=%s pr_head_sha=%s pr_merge_sha=%s\n' "$PR_NUMBER" "$PR_HEAD_SHA" "$actual_sha"
+              if [[ ! "$PR_HEAD_SHA" =~ ^[0-9a-f]{40}$ || "$GITHUB_REF" != "refs/pull/$PR_NUMBER/merge" ]]; then
+                printf 'PR 来源提交或合并引用无效\n' >&2
+                exit 1
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
+          sw_vers
+          uname -m
+          [[ "$(uname -m)" == arm64 ]]
+
+      - name: 准备 Node.js 22.22.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.22.0'
+          architecture: arm64
+          package-manager-cache: false
+
+      - name: 准备 Yarn Classic 1.22.22
+        shell: bash
+        run: |
+          node --version
+          [[ "$(node --version)" == v22.22.0 ]]
+          yarn_dir=$(mktemp -d "$RUNNER_TEMP/karma-yarn.XXXXXXXX")
+          npm install --prefix "$yarn_dir" --no-audit --no-fund --registry=https://registry.npmjs.org yarn@1.22.22
+          yarn_bin="$yarn_dir/node_modules/.bin"
+          "$yarn_bin/yarn" --no-default-rc --version
+          [[ "$("$yarn_bin/yarn" --no-default-rc --version)" == 1.22.22 ]]
+          printf '%s\n' "$yarn_bin" >> "$GITHUB_PATH"
+
+      - name: 准备 Chrome for Testing 158.0.8127.88
+        shell: bash
+        env:
+          CHROME_VERSION: '158.0.8127.88'
+          CHROME_SHA256: '6caf16b007aafaf6d4a4db252262be8ebbf0d91a2af005257e388996dbe463d6'
+        run: |
+          chrome_dir=$(mktemp -d "$RUNNER_TEMP/karma-chrome.XXXXXXXX")
+          archive="$chrome_dir/chrome-mac-arm64.zip"
+          url="https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/mac-arm64/chrome-mac-arm64.zip"
+          curl --fail --show-error --silent --location --retry 3 --output "$archive" "$url"
+          printf 'chrome_archive=%s sha256=%s\n' "$url" "$CHROME_SHA256"
+          printf '%s  %s\n' "$CHROME_SHA256" "$archive" | shasum -a 256 --check
+          ditto -x -k "$archive" "$chrome_dir"
+          chrome="$chrome_dir/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+          chrome_banner=$("$chrome" --version)
+          printf '%s\n' "$chrome_banner"
+          read -r _ _ _ _ actual_version _ <<< "$chrome_banner"
+          [[ "$actual_version" == "$CHROME_VERSION" ]]
+          printf 'CHROME_BIN=%s\n' "$chrome" >> "$GITHUB_ENV"
+
+      - name: 从空缓存冻结安装公开依赖
+        working-directory: angular
+        shell: bash
+        run: |
+          lock_before=$(shasum -a 256 yarn.lock)
+          printf 'lock_before=%s\n' "$lock_before"
+          yarn_cache=$(mktemp -d "$RUNNER_TEMP/karma-yarn-cache.XXXXXXXX")
+          yarn --no-default-rc install --frozen-lockfile --non-interactive --cache-folder "$yarn_cache"
+          lock_after=$(shasum -a 256 yarn.lock)
+          printf 'lock_after=%s\n' "$lock_after"
+          [[ "$lock_before" == "$lock_after" ]]
+          git diff --exit-code HEAD -- yarn.lock
+          node -e 'for (const name of ["@angular/core", "@angular/cli", "abp-ng2-module", "abp-web-resources"]) console.log(name, require(name + "/package.json").version)'
+
+      - name: 验证 Karma 判定入口
+        run: node --test .github/scripts/verify-angular-karma.test.cjs
+
+      - name: 运行完整 ChromeHeadless 套件并核对结果
+        id: karma
+        working-directory: angular
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/angular-karma.log"
+          if yarn --no-default-rc test --watch=false --browsers=ChromeHeadless > "$log" 2>&1; then
+            test_exit=0
+          else
+            test_exit=$?
+          fi
+          printf '%s\n' "$test_exit" > "$RUNNER_TEMP/angular-karma.exit"
+          cat "$log"
+          node ../.github/scripts/verify-angular-karma.cjs "$log" "$test_exit"
+
+      - name: 保留原始日志和退出码
+        if: ${{ !cancelled() && steps.karma.conclusion != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: angular-karma-log
+          path: |
+            ${{ runner.temp }}/angular-karma.log
+            ${{ runner.temp }}/angular-karma.exit

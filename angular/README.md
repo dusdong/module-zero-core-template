@@ -16,14 +16,30 @@ Run `ng build` to build the project. The build artifacts will be stored in the `
 
 ## Running unit tests
 
-在 `angular/` 目录使用 Node.js `22.22.0` 和 Yarn Classic `1.22.22` 冻结安装依赖。将 `CHROME_BIN` 指向本机 Chrome 可执行文件，macOS ARM64 上已用 Chrome for Testing `158.0.8127.88` 验证。
+在普通模板克隆的 `angular/` 目录使用 Node.js `22.22.0` 和 Yarn Classic `1.22.22`。将 `CHROME_BIN` 指向 Chrome for Testing `158.0.8127.88` 的可执行文件。macOS ARM64 作业使用官方 ZIP，SHA-256 为 `6caf16b007aafaf6d4a4db252262be8ebbf0d91a2af005257e388996dbe463d6`。[浏览器发行清单](https://googlechromelabs.github.io/chrome-for-testing/158.0.8127.88.json)
 
 ```sh
-yarn --no-default-rc install --frozen-lockfile --non-interactive
-CHROME_BIN="/path/to/chrome" yarn --no-default-rc test --watch=false --browsers=ChromeHeadless
+export CHROME_BIN="/path/to/chrome"
+export CI=true NO_COLOR=1 FORCE_COLOR=0 YARN_IGNORE_PATH=1
+karma_work=$(mktemp -d "${TMPDIR:-/tmp}/template-karma.XXXXXXXX")
+(
+    set -e
+    yarn --no-default-rc install --frozen-lockfile --non-interactive --cache-folder "$karma_work/cache"
+    log="$karma_work/karma.log"
+    if yarn --no-default-rc test --watch=false --browsers=ChromeHeadless > "$log" 2>&1; then
+        test_exit=0
+    else
+        test_exit=$?
+    fi
+    printf 'Karma 日志：%s\n' "$log"
+    cat "$log"
+    node ../.github/scripts/verify-angular-karma.cjs "$log" "$test_exit"
+)
 ```
 
-Karma 日志中的 `JASMINE_SPEC` 记录每个用例的全名与状态，`KARMA_RUN` 记录同次运行的汇总。创建用户页脚回归使用受控的异步服务响应，可以单独运行组件测试，无需启动 Web.Host 或 SQL Server。
+模板的 [Angular Karma 工作流](../.github/workflows/verify-angular-karma.yml) 在相关变更推送到 `master` 或提交给 `master` 的 PR 时运行同一完整套件。推送检查 `push_after`，PR 同时给出 `pr_head_sha` 和受测的 `pr_merge_sha`，两类回执均记录实际 `checkout_sha`、锁摘要和工具版本。
+
+运行失败时，可从作业日志或 `angular-karma-log` 归档查看原始输出和 test 退出码。`JASMINE_SPEC` 给出逐例全名与状态，紧邻失败用例的断言输出指出失败位置。`KARMA_RUN` 给出同次运行汇总，`KARMA_VERIFY` 显示判定入口实际读到的结果。应用创建、错误后页脚恢复和改名重试须各通过一次，其余用例一并计入全套。组件用例使用受控的服务响应，无需启动 Web.Host 或 SQL Server。
 
 ## Running end-to-end tests
 
