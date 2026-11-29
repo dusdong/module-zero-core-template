@@ -105,7 +105,6 @@ export class CreateUserDialogComponent extends AppComponentBase implements OnIni
             },
             () => {
                 this.saving = false;
-                this.cd.detectChanges();
             }
         );
     }
