@@ -25,6 +25,7 @@ karma_work=$(mktemp -d "${TMPDIR:-/tmp}/template-karma.XXXXXXXX")
 (
     set -e
     yarn --no-default-rc install --frozen-lockfile --non-interactive --cache-folder "$karma_work/cache"
+    node --test ../.github/scripts/verify-angular-karma.test.cjs
     log="$karma_work/karma.log"
     if yarn --no-default-rc test --watch=false --browsers=ChromeHeadless > "$log" 2>&1; then
         test_exit=0
@@ -39,7 +40,9 @@ karma_work=$(mktemp -d "${TMPDIR:-/tmp}/template-karma.XXXXXXXX")
 
 模板的 [Angular Karma 工作流](../.github/workflows/verify-angular-karma.yml) 在相关变更推送到 `master` 或提交给 `master` 的 PR 时运行同一完整套件。推送检查 `push_after`，PR 同时给出 `pr_head_sha` 和受测的 `pr_merge_sha`，两类回执均记录实际 `checkout_sha`、锁摘要和工具版本。
 
-运行失败时，可从作业日志或 `angular-karma-log` 归档查看原始输出和 test 退出码。`JASMINE_SPEC` 给出逐例全名与状态，紧邻失败用例的断言输出指出失败位置。`KARMA_RUN` 给出同次运行汇总，`KARMA_VERIFY` 显示判定入口实际读到的结果。应用创建、错误后页脚恢复和改名重试须各通过一次，其余用例一并计入全套。组件用例使用受控的服务响应，无需启动 Web.Host 或 SQL Server。
+运行失败时，可从作业日志或 `angular-karma-log` 归档查看原始输出和 test 退出码。`JASMINE_SPEC` 给出逐例全名与状态，紧邻失败用例的断言输出指出失败位置。`KARMA_RUN` 给出同次运行汇总，`KARMA_VERIFY` 显示判定入口实际读到的结果。应用创建、新建用户错误后页脚恢复与改名重试、编辑用户重名恢复须各通过一次，其余用例一并计入全套。
+
+编辑回归从原表单提交角色变更。第一次更新因重名失败后，核对原字段和待提交角色、保存及取消按钮，再只改用户名重试。两次提交均指向原用户，成功通知、关闭和保存事件在第二次响应成功后各发生一次。组件用例使用受控的服务响应，无需启动 Web.Host 或 SQL Server。
 
 ## Running end-to-end tests
 
