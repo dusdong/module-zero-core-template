@@ -10,13 +10,16 @@ const footer = 'CreateUserDialogComponent restores the original form footer afte
 const retry = 'CreateUserDialogComponent saves once after correcting the user name and retrying';
 const editRecovery =
     'EditUserDialogComponent restores the original form after a duplicate user name and saves the same user on retry';
+const editCancel = 'EditUserDialogComponent cancels from the original form after a duplicate user name without saving';
 const additionalSpec = 'AnotherComponent should run as part of the full suite';
 const browser = 'Chrome Headless 158.0.0.0 (Mac OS 10.15.7)';
-const passingSpecs = [footer, retry, editRecovery, application].map((fullName) => ({
+const beforeEditCancel = [footer, retry, editRecovery, application].map((fullName) => ({
     browser,
     fullName,
     status: 'passed',
 }));
+const cancelSpec = { browser, fullName: editCancel, status: 'passed' };
+const passingSpecs = [...beforeEditCancel, cancelSpec];
 
 function report(specs, overrides) {
     const success = specs.filter(({ status }) => status === 'passed').length;
@@ -54,13 +57,13 @@ function runVerifier(t, specs, summary = report(specs), exitCode = 0, trailingLi
     return { ...result, actual };
 }
 
-test('四项关键用例乱序执行，每项恰好通过一次', (t) => {
+test('五项关键用例乱序执行，每项恰好通过一次', (t) => {
     const result = runVerifier(t, passingSpecs);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.actual.passed, 4);
+    assert.equal(result.actual.passed, 5);
     assert.deepEqual(
         result.actual.required.map(({ fullName }) => fullName),
-        [application, footer, retry, editRecovery]
+        [application, footer, retry, editRecovery, editCancel]
     );
     assert.ok(result.actual.required.every(({ statuses }) => statuses.length === 1 && statuses[0] === 'passed'));
 });
@@ -68,7 +71,7 @@ test('四项关键用例乱序执行，每项恰好通过一次', (t) => {
 test('未来新增用例纳入全套成功计数', (t) => {
     const result = runVerifier(t, [...passingSpecs, { browser, fullName: additionalSpec, status: 'passed' }]);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.actual.passed, 5);
+    assert.equal(result.actual.passed, 6);
 });
 
 const cases = [
@@ -79,8 +82,28 @@ const cases = [
     },
     {
         name: '原有三例通过，缺少编辑重名恢复',
-        specs: passingSpecs.filter(({ fullName }) => fullName !== editRecovery),
+        specs: beforeEditCancel.filter(({ fullName }) => fullName !== editRecovery),
         error: /saves the same user on retry（发现 0 项/,
+    },
+    {
+        name: '原有四例通过，缺少编辑取消',
+        specs: beforeEditCancel,
+        error: /without saving（发现 0 项/,
+    },
+    {
+        name: '编辑取消用例重复',
+        specs: [...passingSpecs, cancelSpec],
+        error: /without saving（发现 2 项：passed, passed/,
+    },
+    {
+        name: '编辑取消用例被跳过',
+        specs: [...beforeEditCancel, { ...cancelSpec, status: 'skipped' }],
+        error: /without saving（发现 1 项：skipped/,
+    },
+    {
+        name: '编辑取消用例失败',
+        specs: [...beforeEditCancel, { ...cancelSpec, status: 'failed' }],
+        error: /without saving（发现 1 项：failed/,
     },
     { name: '关键用例重复', specs: [...passingSpecs, passingSpecs[0]], error: /create error（发现 2 项/ },
     {
@@ -101,7 +124,7 @@ const cases = [
     { name: '浏览器断连', summary: report(passingSpecs, { disconnected: true }), error: /断连/ },
     { name: '浏览器报错', summary: report(passingSpecs, { error: true }), error: /浏览器错误/ },
     { name: '缺少汇总', summary: null, error: /实际发现 0 份/ },
-    { name: '汇总计数与明细不一致', summary: report(passingSpecs, { success: 5, executed: 5 }), error: /不一致/ },
+    { name: '汇总计数与明细不一致', summary: report(passingSpecs, { success: 6, executed: 6 }), error: /不一致/ },
     { name: '截断汇总', summary: null, trailing: 'KARMA_RUN {', error: /KARMA_RUN 无法解析/ },
     { name: '汇总重复', trailing: `KARMA_RUN ${JSON.stringify(report(passingSpecs))}`, error: /实际发现 2 份/ },
     { name: '零用例', specs: [], error: /实际发现 0 个/ },
