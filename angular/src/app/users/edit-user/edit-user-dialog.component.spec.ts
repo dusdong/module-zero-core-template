@@ -38,7 +38,9 @@ function editUserName(form: HTMLFormElement, value: string) {
 }
 
 describe('EditUserDialogComponent', () => {
-    it('restores the original form after a duplicate user name and saves the same user on retry', async () => {
+    const duplicateUserName = 'occupied-user';
+
+    async function submitDuplicateUserName() {
         const original = UserDto.fromJS({
             id: 42,
             userName: 'original-user',
@@ -48,8 +50,6 @@ describe('EditUserDialogComponent', () => {
             isActive: true,
             roleNames: ['ROLE_A'],
         });
-        const duplicateUserName = 'occupied-user';
-        const correctedUserName = 'corrected-user';
         const getResult = new Subject<UserDto>();
         const rolesResult = new Subject<RoleDtoListResultDto>();
         const firstResult = new Subject<UserDto>();
@@ -165,6 +165,25 @@ describe('EditUserDialogComponent', () => {
         expect(modal.hide).not.toHaveBeenCalled();
         expect(onSave).not.toHaveBeenCalled();
 
+        return {
+            fixture,
+            form,
+            original,
+            requests,
+            retryResult,
+            users,
+            notify,
+            modal,
+            onSave,
+            cancel: renderedFooter.cancel,
+        };
+    }
+
+    it('restores the original form after a duplicate user name and saves the same user on retry', async () => {
+        const { fixture, form, original, requests, retryResult, users, notify, modal, onSave } =
+            await submitDuplicateUserName();
+        const correctedUserName = 'corrected-user';
+
         editUserName(form, correctedUserName);
         await fixture.whenStable();
         expect(users.update)
@@ -191,5 +210,23 @@ describe('EditUserDialogComponent', () => {
         expect(notify.info).toHaveBeenCalledOnceWith('SavedSuccessfully');
         expect(modal.hide).toHaveBeenCalledTimes(1);
         expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it('cancels from the original form after a duplicate user name without saving', async () => {
+        const { fixture, form, original, requests, users, notify, modal, onSave, cancel } =
+            await submitDuplicateUserName();
+        const rejectedUpdate = UserDto.fromJS({ ...original, userName: duplicateUserName, roleNames: ['ROLE_B'] });
+        expect(form.querySelector<HTMLInputElement>('input[name="userName"]').value).toBe(duplicateUserName);
+        expect(cancel.textContent.trim()).toBe('Cancel');
+        expect(requests).withContext('before clicking Cancel').toEqual([rejectedUpdate]);
+
+        cancel.click();
+        await fixture.whenStable();
+
+        expect(modal.hide).toHaveBeenCalledTimes(1);
+        expect(users.update).toHaveBeenCalledTimes(1);
+        expect(requests).withContext('after clicking Cancel').toEqual([rejectedUpdate]);
+        expect(notify.info).not.toHaveBeenCalled();
+        expect(onSave).not.toHaveBeenCalled();
     });
 });

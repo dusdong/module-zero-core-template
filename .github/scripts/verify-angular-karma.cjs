@@ -5,6 +5,7 @@ const requiredSpecs = [
     'CreateUserDialogComponent restores the original form footer after an asynchronous create error',
     'CreateUserDialogComponent saves once after correcting the user name and retrying',
     'EditUserDialogComponent restores the original form after a duplicate user name and saves the same user on retry',
+    'EditUserDialogComponent cancels from the original form after a duplicate user name without saving',
 ];
 const statusCounts = { passed: 0, failed: 0, skipped: 0 };
 const specs = [];
