@@ -90,6 +90,7 @@ export class EditUserDialogComponent extends AppComponentBase implements OnInit 
             },
             () => {
                 this.saving = false;
+                this.cd.detectChanges();
             }
         );
     }
