@@ -31,6 +31,7 @@ Create & download your project from https://aspnetboilerplate.com/Templates
 
 * [ASP.NET Core MVC & jQuery version.](https://aspnetboilerplate.com/Pages/Documents/Zero/Startup-Template-Core)
 * [ASP.NET Core & Angular  version.](https://aspnetboilerplate.com/Pages/Documents/Zero/Startup-Template-Angular)
+* 使用 Du 维护包的免费模板用户可按公开指南，在 .NET 10 和新 SQL Server 测试库安装并校验 Webhook 出站保护版。[R5 公开安装指南](https://github.com/dusdong/du.aspnetboilerplate/blob/main/docs/README.md#按任务查阅)
 
 # License
 
